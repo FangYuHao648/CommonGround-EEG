@@ -21,6 +21,38 @@ if LOGGING_AVAILABLE:
 def register_handlers(socketio, app):
     """Register all Socket.IO event handlers."""
 
+    def _eeg_clocks(data):
+        data = data or {}
+        return {
+            'step_index': data.get('step_index'),
+            'client_op_id': data.get('client_op_id') or None,
+            'client_time_ms': data.get('client_time_ms'),
+            'client_perf_ms': data.get('client_perf_ms'),
+        }
+
+    def _emit_eeg(game_session, result=None):
+        protocol = getattr(game_session, 'eeg', None)
+        if protocol is None:
+            return
+        worker_state = (result or {}).get('worker') or protocol.snapshot('worker')
+        helper_state = (result or {}).get('helper') or protocol.snapshot('helper')
+        game_session.trial_active = bool(worker_state.get('trial_active'))
+        game_session.waiting_for_helper = False
+        if worker_state.get('work_area') is not None:
+            game_session.work_area = worker_state['work_area']
+        if game_session.worker_sid:
+            socketio.emit('eeg_state', worker_state, to=game_session.worker_sid)
+        if game_session.helper_sid:
+            socketio.emit('eeg_state', helper_state, to=game_session.helper_sid)
+
+    def _eeg_room_ok(session_id):
+        from eeg.runtime import get_protocol
+        protocol = get_protocol()
+        if protocol is not None and session_id != protocol.room_id:
+            emit('error', {'message': '房间号与本次运行不一致'})
+            return False
+        return True
+
     @socketio.on('connect')
     def handle_connect():
         """Handle client connection."""
@@ -59,6 +91,14 @@ def register_handlers(socketio, app):
                 game_session.helper_sid = None
                 print(f"[DEBUG] Helper disconnected from session {session_id}")
 
+        # Flask session is not always visible on disconnect. Release whichever
+        # role this socket held so a refresh can rejoin the same EEG room.
+        for existing in user_sessions.values():
+            if existing.worker_sid == request.sid:
+                existing.worker_sid = None
+            if existing.helper_sid == request.sid:
+                existing.helper_sid = None
+
     @socketio.on('join_as_worker')
     def handle_join_worker(data):
         """Worker joins the game session."""
@@ -72,10 +112,15 @@ def register_handlers(socketio, app):
         shared_view = data.get('shared_view', SHARED_VIEW_ENABLED)
         
         session_id = get_session_id_from_data(data)
+        if not _eeg_room_ok(session_id):
+            return
         print(f"[DEBUG] Worker joining with session_id={session_id}, worker_mode={worker_mode}, helper_mode={helper_mode}, shared_view={shared_view}")
         print(f"[ISOLATION-CRITICAL] WORKER JOIN: session_id={session_id}, socket_id={request.sid}, flask_game_session_id from client={data.get('flask_game_session_id', 'MISSING')}")
         
         game_session = get_or_create_game_session(session_id, worker_mode, helper_mode, shared_view, socket_id=request.sid)
+        if game_session.eeg is not None and game_session.worker_sid and game_session.worker_sid != request.sid:
+            emit('error', {'message': '执行者已在线'})
+            return
         game_session.worker_sid = request.sid
         
         try:
@@ -140,8 +185,11 @@ def register_handlers(socketio, app):
             'worker_mode': worker_mode,
             'helper_mode': helper_mode,
             'shared_view': shared_view,
-            'piece_images': game_session.piece_images_b64
+            'piece_images': game_session.piece_images_b64,
+            'eeg': game_session.eeg is not None,
         })
+        if game_session.eeg is not None:
+            _emit_eeg(game_session)
         
         print(f"[DEBUG] Worker joined session {session_id}. worker_mode={game_session.worker_mode}, helper_mode={game_session.helper_mode}, agent_controller={game_session.agent_controller is not None}")
 
@@ -158,10 +206,15 @@ def register_handlers(socketio, app):
         shared_view = data.get('shared_view', SHARED_VIEW_ENABLED)
         
         session_id = get_session_id_from_data(data)
+        if not _eeg_room_ok(session_id):
+            return
         print(f"[DEBUG] Helper joining with session_id={session_id}, worker_mode={worker_mode}, helper_mode={helper_mode}, shared_view={shared_view}")
         print(f"[ISOLATION-CRITICAL] HELPER JOIN: session_id={session_id}, socket_id={request.sid}, flask_game_session_id from client={data.get('flask_game_session_id', 'MISSING')}")
         
         game_session = get_or_create_game_session(session_id, worker_mode, helper_mode, shared_view, socket_id=request.sid)
+        if game_session.eeg is not None and game_session.helper_sid and game_session.helper_sid != request.sid:
+            emit('error', {'message': '指导者已在线'})
+            return
         game_session.helper_sid = request.sid
         
         try:
@@ -222,8 +275,11 @@ def register_handlers(socketio, app):
             'worker_mode': game_session.worker_mode,
             'helper_mode': game_session.helper_mode,
             'shared_view': game_session.shared_view,
-            'piece_images': game_session.piece_images_b64
+            'piece_images': game_session.piece_images_b64,
+            'eeg': game_session.eeg is not None,
         })
+        if game_session.eeg is not None:
+            _emit_eeg(game_session)
         
         print(f"[DEBUG] Helper joined session {session_id}")
 
@@ -493,6 +549,16 @@ def register_handlers(socketio, app):
             traceback.print_exc()
             emit('error', {'message': f'Error starting trial: {str(e)}'})
             return
+
+        if game_session.eeg is not None:
+            if request.sid != game_session.helper_sid:
+                emit('action_result', {'success': False, 'message': '只有指导者可以开始题目'})
+                return
+            result = game_session.eeg.start_trial(role='helper')
+            emit('action_result', {'success': result['ok'], 'message': result['message']})
+            if result['ok']:
+                _emit_eeg(game_session, result)
+            return
         
         if game_session.session_logger:
             game_session.session_logger.log_socket_event(
@@ -567,6 +633,10 @@ def register_handlers(socketio, app):
             import traceback
             traceback.print_exc()
             emit('error', {'message': f'Error moving to next trial: {str(e)}'})
+            return
+
+        if game_session.eeg is not None:
+            emit('action_result', {'success': False, 'message': '请使用下一块或结束本题'})
             return
         
         # Gate: under require_complete, only advance once all target pieces are
@@ -687,6 +757,16 @@ def register_handlers(socketio, app):
         piece_idx = data.get('piece_idx')
         x = data.get('x')
         y = data.get('y')
+
+        if game_session.eeg is not None:
+            if request.sid != game_session.worker_sid:
+                emit('action_result', {'success': False, 'message': '只有执行者可以操作'})
+                return
+            result = game_session.eeg.submit(piece_idx, x, y, role='worker', **_eeg_clocks(data))
+            emit('action_result', {'success': result['ok'], 'message': result['message']})
+            if result['ok']:
+                _emit_eeg(game_session, result)
+            return
         
         success, message = game_session.place_piece(piece_idx, x, y)
         
@@ -725,6 +805,17 @@ def register_handlers(socketio, app):
         from_y = data.get('from_y')
         to_x = data.get('to_x')
         to_y = data.get('to_y')
+
+        if game_session.eeg is not None:
+            if request.sid != game_session.worker_sid:
+                emit('action_result', {'success': False, 'message': '只有执行者可以操作'})
+                return
+            result = game_session.eeg.move(
+                from_x, from_y, to_x, to_y, role='worker', **_eeg_clocks(data))
+            emit('action_result', {'success': result['ok'], 'message': result['message']})
+            if result['ok']:
+                _emit_eeg(game_session, result)
+            return
         
         success, message = game_session.move_piece(from_x, from_y, to_x, to_y)
         
@@ -760,6 +851,16 @@ def register_handlers(socketio, app):
         
         x = data.get('x')
         y = data.get('y')
+
+        if game_session.eeg is not None:
+            if request.sid != game_session.worker_sid:
+                emit('action_result', {'success': False, 'message': '只有执行者可以操作'})
+                return
+            result = game_session.eeg.remove(x, y, role='worker', **_eeg_clocks(data))
+            emit('action_result', {'success': result['ok'], 'message': result['message']})
+            if result['ok']:
+                _emit_eeg(game_session, result)
+            return
         
         success, message = game_session.remove_piece(x, y)
         
@@ -814,7 +915,7 @@ def register_handlers(socketio, app):
             emit('error', {'message': f'Error sending message: {str(e)}'})
             return
         
-        if not game_session.trial_active:
+        if game_session.eeg is None and not game_session.trial_active:
             print(f"[DEBUG] Message blocked - trial is not active")
             return
         
@@ -825,7 +926,16 @@ def register_handlers(socketio, app):
                 data=data
             )
         
-        sender = data.get('sender')
+        if game_session.eeg is not None:
+            if request.sid == game_session.worker_sid:
+                sender = 'worker'
+            elif request.sid == game_session.helper_sid:
+                sender = 'helper'
+            else:
+                emit('error', {'message': '尚未加入房间'})
+                return
+        else:
+            sender = data.get('sender')
         message = data.get('message')
         
         print(f"[CHAT-DEBUG] handle_send_message: session_id={session_id}, GameSession.session_id={game_session.session_id}, sender={sender}")
@@ -881,3 +991,52 @@ def register_handlers(socketio, app):
                     socketio.emit('llm_done_thinking', {'role': 'helper'}, room=session_id)
             
             socketio.start_background_task(send_llm_response)
+
+    def _eeg_session(data):
+        session_id = get_session_id_from_data(data or {})
+        game_session = user_sessions.get(session_id)
+        if not game_session or game_session.eeg is None:
+            emit('error', {'message': '当前不是 EEG 实验房间'})
+            return None, None
+        return session_id, game_session
+
+    @socketio.on('preselect_piece')
+    def handle_preselect_piece(data):
+        """Private staging click from the executor. Never forwarded to A."""
+        _session_id, game_session = _eeg_session(data)
+        if not game_session:
+            return
+        if request.sid != game_session.worker_sid:
+            emit('action_result', {'success': False, 'message': '只有执行者可以操作'})
+            return
+        result = game_session.eeg.preselect(
+            (data or {}).get('piece_idx'), role='worker', **_eeg_clocks(data))
+        emit('action_result', {'success': result['ok'], 'message': result['message']})
+        if result['ok']:
+            _emit_eeg(game_session, result)
+
+    @socketio.on('advance_step')
+    def handle_advance_step(data):
+        """Instructor moves to the next piece, or ends the puzzle on the last step."""
+        _session_id, game_session = _eeg_session(data)
+        if not game_session:
+            return
+        if request.sid != game_session.helper_sid:
+            emit('action_result', {'success': False, 'message': '只有指导者可以推进'})
+            return
+        result = game_session.eeg.advance_step(role='helper', **_eeg_clocks(data))
+        emit('action_result', {'success': result['ok'], 'message': result['message']})
+        if result['ok']:
+            _emit_eeg(game_session, result)
+
+    @socketio.on('target_rendered')
+    def handle_target_rendered(data):
+        """Browser ack that A finished drawing the current target cue."""
+        _session_id, game_session = _eeg_session(data)
+        if not game_session:
+            return
+        if request.sid != game_session.helper_sid:
+            emit('action_result', {'success': False, 'message': '只有指导者可以回报绘制'})
+            return
+        result = game_session.eeg.target_rendered(role='helper', **_eeg_clocks(data))
+        emit('action_result', {'success': result['ok'], 'message': result['message']})

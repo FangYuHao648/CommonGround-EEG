@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>指导者 A</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="header">
+        <h1>指导者 A</h1>
+        <div class="session-info">
+            <span id="stepInfo" style="font-weight: bold; margin-right: 16px;">等待开始</span>
+            <span id="viewInfo"></span>
+        </div>
+    </div>
+    <div class="main-container">
+        <div class="game-section">
+            <div class="canvas-container" id="boardPanel">
+                <h3>执行者已提交的棋盘</h3>
+                <canvas id="boardCanvas" width="288" height="288"></canvas>
+                <p class="help-text">只显示已经放下的图块。预选和改选不会出现在这里。</p>
+            </div>
+            <div class="canvas-container">
+                <h3>目标布局</h3>
+                <canvas id="targetCanvas" width="288" height="288"></canvas>
+                <p class="help-text" id="cueText">请口头描述金色高亮的图块。</p>
+                <button id="advanceBtn" class="control-btn" type="button">开始本题</button>
+            </div>
+            <div class="chat-section">
+                <h3>可选文字备注</h3>
+                <div id="chatMessages" class="chat-messages"></div>
+                <div class="chat-input-container">
+                    <input type="text" id="chatInput" placeholder="不代替口头交流，也不记作说话内容">
+                    <button id="sendBtn" type="button">发送</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="statusMessage" class="status-message"></div>
+    <script>
+        const socket = io();
+        const flaskGameSessionId = '{{ session.get("game_session_id", "") }}';
+        const boardCanvas = document.getElementById('boardCanvas');
+        const targetCanvas = document.getElementById('targetCanvas');
+        const boardCtx = boardCanvas.getContext('2d');
+        const targetCtx = targetCanvas.getContext('2d');
+        const advanceBtn = document.getElementById('advanceBtn');
+        let pieceImages = {};
+        let loaded = {};
+        let state = null;
+        let reportedKey = '';
+        let opSeq = 0;
+
+        function newOp() {
+            opSeq += 1;
+            return 'a' + Date.now().toString(36) + '-' + opSeq;
+        }
+        function clocks() {
+            return {client_time_ms: Date.now(), client_perf_ms: performance.now()};
+        }
+        function payload(extra) {
+            return Object.assign({
+                flask_game_session_id: flaskGameSessionId
+            }, clocks(), extra || {});
+        }
+        function showStatus(message) {
+            const el = document.getElementById('statusMessage');
+            el.textContent = message || '';
+            el.className = 'status-message show warning';
+        }
+        function addChat(sender, message) {
+            const chat = document.getElementById('chatMessages');
+            const row = document.createElement('div');
+            row.className = 'chat-message ' + sender;
+            const label = sender === 'helper' ? '指导者' : (sender === 'worker' ? '执行者' : '系统');
+            row.textContent = label + '：' + message;
+            chat.appendChild(row);
+            chat.scrollTop = chat.scrollHeight;
+        }
+        function imageFor(piece, ctx, x, y, size) {
+            const source = pieceImages[piece];
+            if (!source) return;
+            if (loaded[piece] && loaded[piece].complete) {
+                ctx.drawImage(loaded[piece], x, y, size, size);
+                return;
+            }
+            const img = new Image();
+            img.onload = () => { loaded[piece] = img; draw(); };
+            img.src = 'data:image/png;base64,' + source.data;
+            loaded[piece] = img;
+        }
+        function drawBoard(ctx, area, highlight) {
+            const cell = ctx.canvas.width / 6;
+            ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+            for (let row = 0; row < 6; row++) {
+                for (let col = 0; col < 6; col++) {
+                    ctx.strokeStyle = '#ddd';
+                    ctx.strokeRect(col * cell, row * cell, cell, cell);
+                    const piece = area && area[row] ? area[row][col] : null;
+                    if (piece !== null && piece !== undefined) {
+                        imageFor(piece, ctx, col * cell + 4, row * cell + 4, cell - 8);
+                    }
+                    if (highlight && highlight.col === col && highlight.row === row) {
+                        ctx.strokeStyle = '#d4a017';
+                        ctx.lineWidth = 4;
+                        ctx.strokeRect(col * cell + 2, row * cell + 2, cell - 4, cell - 4);
+                        ctx.lineWidth = 1;
+                    }
+                }
+            }
+        }
+        function draw() {
+            if (!state) return;
+            const shared = state.shared_view === true;
+            document.getElementById('boardPanel').style.display = shared ? 'block' : 'none';
+            if (shared) drawBoard(boardCtx, state.work_area, null);
+            drawBoard(targetCtx, state.target_area, state.highlight);
+        }
+        function applyState(next) {
+            state = next;
+            const step = next.trial_active ? `第 ${next.trial_index}/${next.trial_total} 题 · 第 ${next.step_index}/${next.step_total} 步` : (next.status_text || '等待开始');
+            document.getElementById('stepInfo').textContent = step;
+            document.getElementById('viewInfo').textContent = next.shared_view === true ? '共享视野' : (next.shared_view === false ? '非共享视野' : '');
+            document.getElementById('cueText').textContent = next.status_text || '';
+            const labels = {start: '开始本题', next: '下一块', end_trial: '结束本题', start_next: '开始下一题', done: '已完成'};
+            advanceBtn.textContent = labels[next.button] || '开始本题';
+            advanceBtn.disabled = next.button === 'done';
+            draw();
+            if (next.highlight && next.trial_active) {
+                const key = next.trial_index + ':' + next.step_index;
+                if (key !== reportedKey) {
+                    reportedKey = key;
+                    requestAnimationFrame(() => {
+                        socket.emit('target_rendered', payload({
+                            step_index: next.step_index,
+                            client_op_id: newOp()
+                        }));
+                    });
+                }
+            }
+        }
+        socket.emit('join_as_helper', {
+            worker_mode: 'human', helper_mode: 'human', shared_view: true,
+            flask_game_session_id: flaskGameSessionId
+        });
+        socket.on('joined', (data) => { pieceImages = data.piece_images || {}; });
+        socket.on('eeg_state', applyState);
+        socket.on('chat_message', (data) => addChat(data.sender, data.message));
+        socket.on('action_result', (data) => { if (!data.success) showStatus(data.message); });
+        socket.on('error', (data) => showStatus(data.message));
+        advanceBtn.addEventListener('click', () => {
+            if (!state || state.button === 'done') return;
+            const eventName = (state.button === 'next' || state.button === 'end_trial') ? 'advance_step' : 'start_trial';
+            socket.emit(eventName, payload());
+        });
+        document.getElementById('sendBtn').addEventListener('click', () => {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            if (!message) return;
+            socket.emit('send_message', payload({message: message}));
+            input.value = '';
+        });
+    </script>
+</body>
+</html>

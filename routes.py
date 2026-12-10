@@ -306,6 +306,12 @@ def worker():
     
     # Explicit shared room id enables human-human pairing across browsers (?session=<id>)
     shared_session = request.args.get('session')
+    eeg_mode = current_app.config.get('EEG_MODE', False)
+    if eeg_mode and not shared_session:
+        from eeg.runtime import get_protocol
+        protocol = get_protocol()
+        if protocol is not None:
+            shared_session = protocol.room_id
     if shared_session:
         session['game_session_id'] = shared_session
         session.modified = True
@@ -327,7 +333,8 @@ def worker():
         request.args.get('auto_helper'),
     )
     shared_view = request.args.get('shared_view', 'true')
-    return render_template('worker.html', auto_worker=auto_worker, auto_helper=auto_helper, shared_view=shared_view)
+    template = 'eeg_worker.html' if eeg_mode else 'worker.html'
+    return render_template(template, auto_worker=auto_worker, auto_helper=auto_helper, shared_view=shared_view)
 
 
 @puzzle_routes.route('/helper')
@@ -341,6 +348,12 @@ def helper():
     
     # Explicit shared room id enables human-human pairing across browsers (?session=<id>)
     shared_session = request.args.get('session')
+    eeg_mode = current_app.config.get('EEG_MODE', False)
+    if eeg_mode and not shared_session:
+        from eeg.runtime import get_protocol
+        protocol = get_protocol()
+        if protocol is not None:
+            shared_session = protocol.room_id
     if shared_session:
         session['game_session_id'] = shared_session
         session.modified = True
@@ -359,7 +372,8 @@ def helper():
         request.args.get('auto_helper'),
     )
     shared_view = request.args.get('shared_view', 'true')
-    return render_template('helper.html', auto_worker=auto_worker, auto_helper=auto_helper, shared_view=shared_view)
+    template = 'eeg_helper.html' if eeg_mode else 'helper.html'
+    return render_template(template, auto_worker=auto_worker, auto_helper=auto_helper, shared_view=shared_view)
 
 
 @puzzle_routes.route('/admin/download_logs')

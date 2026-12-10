@@ -10,6 +10,8 @@ Modes:
                  --study rotation|field-of-view runs a visual-information study.
   observe      Web app: watch and control visual-information studies live
                  (AI Helper, or a human Helper at /study/helper).
+  eeg          Two-person spoken puzzle for EEG behavior capture.
+                 Helper is instructor A. Worker is executor B.
 
 Examples:
   python run.py human-ai
@@ -20,6 +22,7 @@ Examples:
   python run.py ai-ai --study field-of-view --fov-control auto --piece-sets solid,figure
   python run.py ai-ai --study field-of-view --fov-control helper --piece-sets figure --fov-alignment rotated
   python run.py observe
+  python run.py eeg --pair P001 --port 8080 --lsl simulate
 """
 import argparse
 import sys
@@ -89,7 +92,38 @@ def main():
     p_obs.add_argument('--port', type=int, default=None, help='Port (default 5000)')
     p_obs.add_argument('--host', default=None, help='Host to bind (default 127.0.0.1)')
 
+    p_eeg = sub.add_parser('eeg', help='Two-person EEG behavior capture (spoken, no scoring)')
+    p_eeg.add_argument('--pair', default='demo-pair', help='Pair id shared by the two participants')
+    p_eeg.add_argument('--port', type=int, default=None, help='Port (default 5000)')
+    p_eeg.add_argument('--host', default='0.0.0.0', help='Bind address (default 0.0.0.0)')
+    p_eeg.add_argument('--schedule', default=None, help='Condition-order JSON (default eeg/schedule.json)')
+    p_eeg.add_argument('--lsl', choices=['auto', 'simulate', 'off'], default='auto',
+                       help='Marker output: auto uses pylsl when installed, otherwise records that none were sent')
+    p_eeg.add_argument('--room', default=None, help='Room id shared by both links (generated if omitted)')
+
     args = parser.parse_args()
+
+    if args.mode == 'eeg':
+        from web_app import run_server
+        room = args.room or uuid.uuid4().hex[:8]
+        run_id = uuid.uuid4().hex[:12]
+        port = args.port or 5000
+        run_server(
+            mode=None,
+            shared_view=True,
+            run_study=False,
+            host=args.host,
+            port=port,
+            debug=False,
+            eeg_config={
+                'pair_id': args.pair,
+                'run_id': run_id,
+                'room_id': room,
+                'lsl_mode': args.lsl,
+                'schedule_path': args.schedule,
+            },
+        )
+        return
 
     if args.mode == 'ai-ai':
         study_only = {'--complexity': args.complexity, '--fov-control': args.fov_control,

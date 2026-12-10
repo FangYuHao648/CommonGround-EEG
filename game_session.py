@@ -115,6 +115,8 @@ class GameSession:
         if LOGGING_AVAILABLE:
             self.session_logger = get_user_session_logger()
             # Will be initialized with user info when user joins
+        # Set only for `python run.py eeg`. None keeps the original turn rules.
+        self.eeg = None
     
     def _load_puzzles(self):
         """Load puzzles from utils/puzzles.json"""
@@ -336,6 +338,9 @@ class GameSession:
     
     def place_piece(self, piece_idx, x, y):
         """Place a piece on the work area."""
+        if self.eeg is not None:
+            result = self.eeg.submit(piece_idx, x, y, role='worker')
+            return result['ok'], result['message']
         # Log attempt
         if self.session_logger:
             self.session_logger.log_action(
@@ -443,6 +448,9 @@ class GameSession:
     
     def move_piece(self, from_x, from_y, to_x, to_y):
         """Move a piece within the work area."""
+        if self.eeg is not None:
+            result = self.eeg.move(from_x, from_y, to_x, to_y, role='worker')
+            return result['ok'], result['message']
         # Log attempt
         if self.session_logger:
             self.session_logger.log_action(
@@ -501,6 +509,9 @@ class GameSession:
     
     def remove_piece(self, x, y):
         """Remove a piece from work area."""
+        if self.eeg is not None:
+            result = self.eeg.remove(x, y, role='worker')
+            return result['ok'], result['message']
         # Log attempt
         if self.session_logger:
             self.session_logger.log_action(
@@ -785,8 +796,14 @@ def get_or_create_game_session(session_id, worker_mode='human', helper_mode='hum
             user_sessions[socket_id] = user_sessions[session_id]
         else:
             print(f"[DEBUG] Alias already correct for socket_id={socket_id}")
-    
-    return user_sessions[session_id]
+
+    game_session = user_sessions[session_id]
+    try:
+        from eeg.runtime import get_protocol
+        game_session.eeg = get_protocol()
+    except ImportError:
+        game_session.eeg = None
+    return game_session
 
 
 def get_game_session():

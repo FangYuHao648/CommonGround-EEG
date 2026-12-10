@@ -1,0 +1,61 @@
+{
+  "puzzle_version": "eeg-demo-1",
+  "coordinate": {
+    "origin": "top-left",
+    "col": "x increases to the right. col is 0-based; col_1based = col + 1.",
+    "row": "y increases downward. row is 0-based; row_1based = row + 1.",
+    "spoken_example": "第2行第4列 = row 1, col 3"
+  },
+  "library": "All 24 puzzle_constants.TILE_PATTERNS stay on the staging area in every condition. Confusion is which of those tiles are targets, not a change in the candidate set. The AI uncertainty field is not used.",
+  "similarity_notes": {
+    "high": "Each target has one near-twin that remains on screen and is not a target: spiral_lines (6) / spiral_lines_ccw (7); diagonal_lines_1 (2) / diagonal_lines_2 (19); crosshatch_loose (10) / crosshatch_tight (21); concentric_arcs (4) / concentric_arcs_left (22).",
+    "low": "Targets are radiating_lines (15), wave_pattern (12), parallel_offset (23), and nested_curves (13). None of these four has a rotation or mirror twin in the 24-piece library."
+  },
+  "layout": "Every demo puzzle uses the same four cells so the step count and spatial complexity match.",
+  "puzzles": [
+    {
+      "puzzle_id": "shared_low",
+      "condition_view": "shared",
+      "condition_confusion": "low",
+      "steps": [
+        {"piece": 15, "col": 3, "row": 1, "similar_pieces": []},
+        {"piece": 12, "col": 4, "row": 1, "similar_pieces": []},
+        {"piece": 23, "col": 3, "row": 2, "similar_pieces": []},
+        {"piece": 13, "col": 3, "row": 3, "similar_pieces": []}
+      ]
+    },
+    {
+      "puzzle_id": "shared_high",
+      "condition_view": "shared",
+      "condition_confusion": "high",
+      "steps": [
+        {"piece": 6, "col": 3, "row": 1, "similar_pieces": [7]},
+        {"piece": 2, "col": 4, "row": 1, "similar_pieces": [19]},
+        {"piece": 10, "col": 3, "row": 2, "similar_pieces": [21]},
+        {"piece": 4, "col": 3, "row": 3, "similar_pieces": [22]}
+      ]
+    },
+    {
+      "puzzle_id": "noshared_low",
+      "condition_view": "noshared",
+      "condition_confusion": "low",
+      "steps": [
+        {"piece": 15, "col": 3, "row": 1, "similar_pieces": []},
+        {"piece": 12, "col": 4, "row": 1, "similar_pieces": []},
+        {"piece": 23, "col": 3, "row": 2, "similar_pieces": []},
+        {"piece": 13, "col": 3, "row": 3, "similar_pieces": []}
+      ]
+    },
+    {
+      "puzzle_id": "noshared_high",
+      "condition_view": "noshared",
+      "condition_confusion": "high",
+      "steps": [
+        {"piece": 6, "col": 3, "row": 1, "similar_pieces": [7]},
+        {"piece": 2, "col": 4, "row": 1, "similar_pieces": [19]},
+        {"piece": 10, "col": 3, "row": 2, "similar_pieces": [21]},
+        {"piece": 4, "col": 3, "row": 3, "similar_pieces": [22]}
+      ]
+    }
+  ]
+}

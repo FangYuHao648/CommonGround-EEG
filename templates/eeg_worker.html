@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>执行者 B</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="header">
+        <h1>执行者 B</h1>
+        <div class="session-info">
+            <span id="stepInfo" style="font-weight: bold;">等待指导者开始</span>
+        </div>
+    </div>
+    <div class="main-container">
+        <div class="game-section">
+            <div class="canvas-container">
+                <h3>工作区</h3>
+                <canvas id="workCanvas" width="288" height="288"></canvas>
+                <p class="help-text">先点候选，再点格子才会放下。选错也可以放下。</p>
+            </div>
+            <div class="canvas-container">
+                <h3>候选图块</h3>
+                <canvas id="stagingCanvas" width="144" height="384"></canvas>
+                <p class="help-text">预选只有你能看到。再点同一块不算改选。</p>
+            </div>
+            <div class="chat-section">
+                <h3>可选文字备注</h3>
+                <div id="chatMessages" class="chat-messages"></div>
+                <div class="chat-input-container">
+                    <input type="text" id="chatInput" placeholder="不代替口头交流，也不记作说话内容">
+                    <button id="sendBtn" type="button">发送</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="statusMessage" class="status-message"></div>
+    <script>
+        const socket = io();
+        const flaskGameSessionId = '{{ session.get("game_session_id", "") }}';
+        const workCanvas = document.getElementById('workCanvas');
+        const stagingCanvas = document.getElementById('stagingCanvas');
+        const workCtx = workCanvas.getContext('2d');
+        const stagingCtx = stagingCanvas.getContext('2d');
+        let pieceImages = {};
+        let loaded = {};
+        let state = null;
+        let selectedPiece = null;
+        let selectedWork = null;
+        let opSeq = 0;
+
+        function newOp() {
+            opSeq += 1;
+            return 'b' + Date.now().toString(36) + '-' + opSeq;
+        }
+        function clocks() {
+            return {client_time_ms: Date.now(), client_perf_ms: performance.now()};
+        }
+        function payload(extra) {
+            const body = {
+                flask_game_session_id: flaskGameSessionId,
+                step_index: state ? state.step_index : null
+            };
+            return Object.assign(body, clocks(), extra || {});
+        }
+        function showStatus(message) {
+            const el = document.getElementById('statusMessage');
+            el.textContent = message || '';
+            el.className = 'status-message show warning';
+        }
+        function addChat(sender, message) {
+            const chat = document.getElementById('chatMessages');
+            const row = document.createElement('div');
+            row.className = 'chat-message ' + sender;
+            const label = sender === 'worker' ? '执行者' : (sender === 'helper' ? '指导者' : '系统');
+            row.textContent = label + '：' + message;
+            chat.appendChild(row);
+            chat.scrollTop = chat.scrollHeight;
+        }
+        function imageFor(piece, ctx, x, y, size) {
+            const source = pieceImages[piece];
+            if (!source) return;
+            if (loaded[piece] && loaded[piece].complete) {
+                ctx.drawImage(loaded[piece], x, y, size, size);
+                return;
+            }
+            const img = new Image();
+            img.onload = () => { loaded[piece] = img; draw(); };
+            img.src = 'data:image/png;base64,' + source.data;
+            loaded[piece] = img;
+        }
+        function pointer(canvas, event) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: (event.clientX - rect.left) * (canvas.width / rect.width),
+                y: (event.clientY - rect.top) * (canvas.height / rect.height)
+            };
+        }
+        function draw() {
+            const cell = workCanvas.width / 6;
+            workCtx.clearRect(0, 0, workCanvas.width, workCanvas.height);
+            const area = state && state.work_area ? state.work_area : [];
+            for (let row = 0; row < 6; row++) {
+                for (let col = 0; col < 6; col++) {
+                    const selected = selectedWork && selectedWork.col === col && selectedWork.row === row;
+                    if (selected) {
+                        workCtx.fillStyle = 'rgba(76, 175, 80, 0.25)';
+                        workCtx.fillRect(col * cell, row * cell, cell, cell);
+                    }
+                    workCtx.strokeStyle = selected ? '#4CAF50' : '#ddd';
+                    workCtx.strokeRect(col * cell, row * cell, cell, cell);
+                    const piece = area[row] ? area[row][col] : null;
+                    if (piece !== null && piece !== undefined) {
+                        imageFor(piece, workCtx, col * cell + 4, row * cell + 4, cell - 8);
+                    }
+                }
+            }
+            stagingCtx.clearRect(0, 0, stagingCanvas.width, stagingCanvas.height);
+            const piece = stagingCanvas.width / 3;
+            const preselect = selectedPiece;
+            for (let index = 0; index < 24; index++) {
+                const col = Math.floor(index / 8);
+                const row = index % 8;
+                const x = col * piece;
+                const y = row * piece;
+                if (preselect === index) {
+                    stagingCtx.fillStyle = 'rgba(76, 175, 80, 0.25)';
+                    stagingCtx.fillRect(x, y, piece, piece);
+                    stagingCtx.strokeStyle = '#4CAF50';
+                    stagingCtx.lineWidth = 3;
+                } else {
+                    stagingCtx.strokeStyle = '#bbb';
+                    stagingCtx.lineWidth = 1;
+                }
+                stagingCtx.strokeRect(x, y, piece, piece);
+                imageFor(index, stagingCtx, x + 4, y + 4, piece - 8);
+            }
+        }
+        socket.emit('join_as_worker', {
+            worker_mode: 'human', helper_mode: 'human', shared_view: true,
+            flask_game_session_id: flaskGameSessionId
+        });
+        socket.on('joined', (data) => { pieceImages = data.piece_images || {}; draw(); });
+        socket.on('eeg_state', (next) => {
+            state = next;
+            selectedPiece = next.current_preselect;
+            document.getElementById('stepInfo').textContent = next.status_text || '';
+            if (!next.trial_active) selectedWork = null;
+            draw();
+        });
+        socket.on('chat_message', (data) => addChat(data.sender, data.message));
+        socket.on('action_result', (data) => { if (!data.success) showStatus(data.message); });
+        socket.on('error', (data) => showStatus(data.message));
+        stagingCanvas.addEventListener('click', (event) => {
+            const point = pointer(stagingCanvas, event);
+            const piece = stagingCanvas.width / 3;
+            const col = Math.floor(point.x / piece);
+            const row = Math.floor(point.y / piece);
+            const index = col * 8 + row;
+            if (index < 0 || index >= 24) return;
+            if (selectedWork) {
+                socket.emit('remove_piece', payload({x: selectedWork.col, y: selectedWork.row, client_op_id: newOp()}));
+                selectedWork = null;
+                return;
+            }
+            selectedPiece = index;
+            draw();
+            socket.emit('preselect_piece', payload({piece_idx: index, client_op_id: newOp()}));
+        });
+        workCanvas.addEventListener('click', (event) => {
+            if (!state || !state.trial_active) {
+                showStatus('等待指导者开始本题');
+                return;
+            }
+            const point = pointer(workCanvas, event);
+            const cell = workCanvas.width / 6;
+            const col = Math.floor(point.x / cell);
+            const row = Math.floor(point.y / cell);
+            if (col < 0 || col > 5 || row < 0 || row > 5) return;
+            const occupied = state.work_area && state.work_area[row] && state.work_area[row][col] !== null && state.work_area[row][col] !== undefined;
+            if (selectedPiece !== null && selectedPiece !== undefined) {
+                socket.emit('place_piece', payload({
+                    piece_idx: selectedPiece, x: col, y: row, client_op_id: newOp()
+                }));
+                return;
+            }
+            if (selectedWork && !occupied) {
+                socket.emit('move_piece', payload({
+                    from_x: selectedWork.col, from_y: selectedWork.row, to_x: col, to_y: row, client_op_id: newOp()
+                }));
+                selectedWork = null;
+                return;
+            }
+            if (occupied) {
+                selectedWork = {col: col, row: row};
+                draw();
+            }
+        });
+        document.getElementById('sendBtn').addEventListener('click', () => {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            if (!message) return;
+            socket.emit('send_message', payload({message: message}));
+            input.value = '';
+        });
+    </script>
+</body>
+</html>

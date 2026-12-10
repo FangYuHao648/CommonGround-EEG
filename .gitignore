@@ -11,8 +11,9 @@ utils/user_credentials*.txt
 /log_analysis/
 /*.docx
 
-# Local regression tests
-/tests/
+# Local regression tests. The EEG acceptance test is part of this delivery.
+/tests/*
+!/tests/test_eeg_protocol.py
 
 # Azure App Service deployment artifacts (kept locally)
 /.deployment
@@ -26,6 +27,7 @@ utils/user_credentials*.txt
 logs/
 conversation_logs/
 *.jsonl
+!examples/eeg_sample/markers.jsonl
 *.db
 last_message_sent.json
 tmp_*.png

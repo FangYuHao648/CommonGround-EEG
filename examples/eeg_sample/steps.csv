@@ -1,0 +1,5 @@
+pair_id,run_id,room_id,trial_index,puzzle_id,step_index,condition_view,condition_confusion,target_piece,target_pattern,target_col,target_row,target_col_1based,target_row_1based,first_preselect_piece,first_submit_piece,first_submit_col,first_submit_row,first_submit_col_1based,first_submit_row_1based,final_piece,final_col,final_row,final_col_1based,final_row_1based,reselect_count,correction_count,first_preselect_matches_target,submit_piece_correct,submit_position_correct,missing_preselect,missing_submit,puzzle_version
+sample-pair,sample-wrong-then-right,eeg-room,1,shared_high,1,shared,high,6,spiral_lines,3,1,4,2,7,6,3,1,4,2,6,3,1,4,2,1,0,false,true,true,false,false,eeg-demo-1
+sample-pair,sample-wrong-then-right,eeg-room,1,shared_high,2,shared,high,2,diagonal_lines_1,4,1,5,2,,,,,,,,,,,,0,0,,,,,,eeg-demo-1
+sample-pair,sample-wrong-then-right,eeg-room,1,shared_high,3,shared,high,10,crosshatch_loose,3,2,4,3,,,,,,,,,,,,0,0,,,,,,eeg-demo-1
+sample-pair,sample-wrong-then-right,eeg-room,1,shared_high,4,shared,high,4,concentric_arcs,3,3,4,4,,,,,,,,,,,,0,0,,,,,,eeg-demo-1

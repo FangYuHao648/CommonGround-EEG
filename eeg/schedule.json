@@ -1,0 +1,4 @@
+{
+  "puzzle_version": "eeg-demo-1",
+  "order": ["shared_low", "shared_high", "noshared_low", "noshared_high"]
+}

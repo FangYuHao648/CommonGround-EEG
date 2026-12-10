@@ -83,12 +83,13 @@ def add_security_headers(response):
     return response
 
 
-def run_server(mode=None, shared_view=True, run_study=False, host=None, port=None, debug=None, observer=False):
+def run_server(mode=None, shared_view=True, run_study=False, host=None, port=None, debug=None, observer=False, eeg_config=None):
     """Configure app.config and start the Flask-SocketIO server.
 
     mode: None = manual role selection (human-human, or pick per browser),
     'worker' = human worker + AI helper, 'helper' = AI worker + human helper.
     observer: serve the AI-AI study observer at /observer (can spend API budget).
+    eeg_config: when set, serve the dual-person EEG capture mode instead.
     """
     app.config['AUTO_START_MODE'] = mode
     app.config['SHARED_VIEW_ENABLED'] = shared_view
@@ -99,16 +100,33 @@ def run_server(mode=None, shared_view=True, run_study=False, host=None, port=Non
         host = '127.0.0.1' if observer else '0.0.0.0'
     if port is None:
         port = int(os.environ.get('PORT', 5000))
-    if debug is None:
-        # The reloader would restart the server, and so kill a study run, whenever a source file changes.
-        debug = not observer and os.environ.get('FLASK_DEBUG', '1') == '1'
+    if eeg_config:
+        from eeg.runtime import configure, print_launch
+        protocol = configure(**eeg_config)
+        app.config['EEG_MODE'] = True
+        app.config['RUN_STUDY_MODE'] = False
+        app.config['AUTO_START_MODE'] = None
+        app.config['OBSERVER_ENABLED'] = False
+        # The reloader would start a second process and a second run id.
+        debug = False
+        print_launch(protocol, port)
+    else:
+        from eeg.runtime import clear
+        clear()
+        app.config['EEG_MODE'] = False
+        if debug is None:
+            # The reloader would restart the server, and so kill a study run, whenever a source file changes.
+            debug = not observer and os.environ.get('FLASK_DEBUG', '1') == '1'
 
     labels = {
         None: 'Manual selection (human-human, or choose AI per browser)',
         'worker': 'Human Worker + AI Helper',
         'helper': 'AI Worker + Human Helper',
     }
-    print(f"[mode] {labels.get(mode, mode)}{'' if shared_view else ' (non-shared view)'}")
+    if eeg_config:
+        print("[mode] EEG dyad behavior capture")
+    else:
+        print(f"[mode] {labels.get(mode, mode)}{'' if shared_view else ' (non-shared view)'}")
     if run_study:
         print("[study] Login required")
     print(f"[serve] http://localhost:{port}  (worker: /worker, helper: /helper)")
