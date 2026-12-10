@@ -1,5 +1,7 @@
 # 双人 EEG 行为采集：运行说明
 
+贡献者：Yuhao Fang、Grok。
+
 分支 `eeg-dyad-behavior`。指导者 A 用原来的 Helper 链接，执行者 B 用原来的 Worker 链接，两人用同一个 `session` 房间号。只有 `python run.py eeg` 会进入这套规则。原来的人–人、人–AI、AI–AI 模式仍走各自的落子和等待聊天规则。
 
 程序记录的是系统指定的目标，以及 B 点了什么。它不知道 A 实际说了什么，也不给两边打分。聊天框只是可选备注。
