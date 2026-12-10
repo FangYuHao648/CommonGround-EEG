@@ -5,38 +5,85 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>指导者 A</title>
     <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/eeg.css">
     <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
 </head>
-<body>
+<body class="eeg">
+    <div class="shell">
     <div class="header">
-        <h1>指导者 A</h1>
-        <div class="session-info">
-            <span id="stepInfo" style="font-weight: bold; margin-right: 16px;">等待开始</span>
-            <span id="viewInfo"></span>
-        </div>
-    </div>
-    <div class="main-container">
-        <div class="game-section">
-            <div class="canvas-container" id="boardPanel">
-                <h3>执行者已提交的棋盘</h3>
-                <canvas id="boardCanvas" width="288" height="288"></canvas>
-                <p class="help-text">只显示已经放下的图块。预选和改选不会出现在这里。</p>
+        <div class="brand">
+            <div class="mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 4.2-2.8 7.4-7 9-4.2-1.6-7-4.8-7-9V7l7-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </div>
-            <div class="canvas-container">
-                <h3>目标布局</h3>
-                <canvas id="targetCanvas" width="288" height="288"></canvas>
-                <p class="help-text" id="cueText">请口头描述金色高亮的图块。</p>
-                <button id="advanceBtn" class="control-btn" type="button">开始本题</button>
-            </div>
-            <div class="chat-section">
-                <h3>可选文字备注</h3>
-                <div id="chatMessages" class="chat-messages"></div>
-                <div class="chat-input-container">
-                    <input type="text" id="chatInput" placeholder="不代替口头交流，也不记作说话内容">
-                    <button id="sendBtn" type="button">发送</button>
+            <div>
+                <h1>指导者 A</h1>
+                <div class="session-info">
+                    <span id="stepInfo">等待开始</span>
                 </div>
             </div>
         </div>
+        <div class="header-tools" aria-label="实验因素">
+            <div class="factor-group">
+                <span>视野</span>
+                <div class="segment">
+                    <button type="button" class="factor-btn" data-factor="view" data-value="shared">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
+                        共享视野
+                    </button>
+                    <button type="button" class="factor-btn" data-factor="view" data-value="noshared">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.2A9.7 9.7 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.4 3.9"/><path d="M6.2 6.3C3.6 8.2 2 12 2 12s3.6 6 10 6c1.1 0 2.2-.2 3.2-.6"/><path d="M9.9 9.9a2.6 2.6 0 0 0 3.7 3.7"/></svg>
+                        非共享视野
+                    </button>
+                </div>
+            </div>
+            <div class="factor-group">
+                <span>混淆</span>
+                <div class="segment">
+                    <button type="button" class="factor-btn" data-factor="confusion" data-value="low">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg>
+                        低混淆
+                    </button>
+                    <button type="button" class="factor-btn" data-factor="confusion" data-value="high">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>
+                        高混淆
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="main-container">
+        <div class="stage">
+            <div class="canvas-container" id="boardPanel">
+                <div class="card-title">
+                    <h3>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg>
+                        已提交的棋盘
+                    </h3>
+                </div>
+                <div class="board-well">
+                    <canvas id="boardCanvas" class="board" width="432" height="432"></canvas>
+                </div>
+                <div class="card-foot">
+                    <p class="help-text">只显示已经放下的图块。</p>
+                </div>
+            </div>
+            <div class="canvas-container">
+                <div class="card-title">
+                    <h3>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2"/></svg>
+                        目标
+                    </h3>
+                </div>
+                <div class="board-well">
+                    <canvas id="targetCanvas" class="board" width="432" height="432"></canvas>
+                </div>
+                <div class="card-foot">
+                    <p class="help-text" id="cueText">请口头描述金色高亮的图块。</p>
+                    <button id="advanceBtn" class="control-btn" type="button">开始本题</button>
+                </div>
+            </div>
+        </div>
+    </div>
     </div>
     <div id="statusMessage" class="status-message"></div>
     <script>
@@ -52,6 +99,9 @@
         let state = null;
         let reportedKey = '';
         let opSeq = 0;
+        let viewChoice = 'shared';
+        let confusionChoice = 'low';
+        let userPicked = false;
 
         function newOp() {
             opSeq += 1;
@@ -70,15 +120,6 @@
             el.textContent = message || '';
             el.className = 'status-message show warning';
         }
-        function addChat(sender, message) {
-            const chat = document.getElementById('chatMessages');
-            const row = document.createElement('div');
-            row.className = 'chat-message ' + sender;
-            const label = sender === 'helper' ? '指导者' : (sender === 'worker' ? '执行者' : '系统');
-            row.textContent = label + '：' + message;
-            chat.appendChild(row);
-            chat.scrollTop = chat.scrollHeight;
-        }
         function imageFor(piece, ctx, x, y, size) {
             const source = pieceImages[piece];
             if (!source) return;
@@ -94,19 +135,23 @@
         function drawBoard(ctx, area, highlight) {
             const cell = ctx.canvas.width / 6;
             ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+            ctx.fillStyle = '#f7f4ef';
+            ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
             for (let row = 0; row < 6; row++) {
                 for (let col = 0; col < 6; col++) {
-                    ctx.strokeStyle = '#ddd';
-                    ctx.strokeRect(col * cell, row * cell, cell, cell);
+                    const x = col * cell;
+                    const y = row * cell;
+                    const marked = highlight && highlight.col === col && highlight.row === row;
+                    if (marked) {
+                        ctx.fillStyle = 'rgba(181, 129, 43, 0.16)';
+                        ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+                    }
+                    ctx.strokeStyle = marked ? '#b5812b' : '#d3cbc0';
+                    ctx.lineWidth = marked ? 3 : 1;
+                    ctx.strokeRect(x + 1.5, y + 1.5, cell - 3, cell - 3);
                     const piece = area && area[row] ? area[row][col] : null;
                     if (piece !== null && piece !== undefined) {
-                        imageFor(piece, ctx, col * cell + 4, row * cell + 4, cell - 8);
-                    }
-                    if (highlight && highlight.col === col && highlight.row === row) {
-                        ctx.strokeStyle = '#d4a017';
-                        ctx.lineWidth = 4;
-                        ctx.strokeRect(col * cell + 2, row * cell + 2, cell - 4, cell - 4);
-                        ctx.lineWidth = 1;
+                        imageFor(piece, ctx, x + 8, y + 8, cell - 16);
                     }
                 }
             }
@@ -114,19 +159,41 @@
         function draw() {
             if (!state) return;
             const shared = state.shared_view === true;
-            document.getElementById('boardPanel').style.display = shared ? 'block' : 'none';
+            document.getElementById('boardPanel').classList.toggle('is-off', state.shared_view === false);
             if (shared) drawBoard(boardCtx, state.work_area, null);
             drawBoard(targetCtx, state.target_area, state.highlight);
         }
+        function renderFactors(locked) {
+            document.querySelectorAll('.factor-btn').forEach((button) => {
+                const selected = button.dataset.factor === 'view'
+                    ? button.dataset.value === viewChoice
+                    : button.dataset.value === confusionChoice;
+                button.classList.toggle('selected', selected);
+                button.disabled = locked;
+                button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+            });
+        }
         function applyState(next) {
             state = next;
-            const step = next.trial_active ? `第 ${next.trial_index}/${next.trial_total} 题 · 第 ${next.step_index}/${next.step_total} 步` : (next.status_text || '等待开始');
+            const locked = next.factors_locked === true;
+            if (locked || !userPicked) {
+                if (next.factor_view) viewChoice = next.factor_view;
+                if (next.factor_confusion) confusionChoice = next.factor_confusion;
+            }
+            renderFactors(locked);
+            const trialLabel = next.trial_total
+                ? `第 ${next.trial_index}/${next.trial_total} 题`
+                : `第 ${next.trial_index} 题`;
+            let step = '等待开始';
+            if (next.trial_active) step = `${trialLabel} · 第 ${next.step_index}/${next.step_total} 步`;
+            else if (next.button === 'start_next') step = '准备下一题';
+            else if (next.button === 'done') step = '已完成';
             document.getElementById('stepInfo').textContent = step;
-            document.getElementById('viewInfo').textContent = next.shared_view === true ? '共享视野' : (next.shared_view === false ? '非共享视野' : '');
             document.getElementById('cueText').textContent = next.status_text || '';
-            const labels = {start: '开始本题', next: '下一块', end_trial: '结束本题', start_next: '开始下一题', done: '已完成'};
+            const labels = {start: '开始本题', start_next: '开始下一题', done: '已完成'};
+            advanceBtn.hidden = next.button === 'wait';
             advanceBtn.textContent = labels[next.button] || '开始本题';
-            advanceBtn.disabled = next.button === 'done';
+            advanceBtn.disabled = next.button === 'done' || next.button === 'wait';
             draw();
             if (next.highlight && next.trial_active) {
                 const key = next.trial_index + ':' + next.step_index;
@@ -145,23 +212,27 @@
             worker_mode: 'human', helper_mode: 'human', shared_view: true,
             flask_game_session_id: flaskGameSessionId
         });
-        socket.on('joined', (data) => { pieceImages = data.piece_images || {}; });
+        socket.on('joined', (data) => { pieceImages = data.piece_images || {}; draw(); });
         socket.on('eeg_state', applyState);
-        socket.on('chat_message', (data) => addChat(data.sender, data.message));
         socket.on('action_result', (data) => { if (!data.success) showStatus(data.message); });
         socket.on('error', (data) => showStatus(data.message));
         advanceBtn.addEventListener('click', () => {
-            if (!state || state.button === 'done') return;
-            const eventName = (state.button === 'next' || state.button === 'end_trial') ? 'advance_step' : 'start_trial';
-            socket.emit(eventName, payload());
+            if (!state || state.button !== 'start' && state.button !== 'start_next') return;
+            socket.emit('start_trial', payload({
+                puzzle_id: viewChoice + '_' + confusionChoice,
+                shuffle: true
+            }));
         });
-        document.getElementById('sendBtn').addEventListener('click', () => {
-            const input = document.getElementById('chatInput');
-            const message = input.value.trim();
-            if (!message) return;
-            socket.emit('send_message', payload({message: message}));
-            input.value = '';
+        document.querySelectorAll('.factor-btn').forEach((button) => {
+            button.addEventListener('click', () => {
+                if (state && state.factors_locked) return;
+                if (button.dataset.factor === 'view') viewChoice = button.dataset.value;
+                if (button.dataset.factor === 'confusion') confusionChoice = button.dataset.value;
+                userPicked = true;
+                renderFactors(false);
+            });
         });
+        renderFactors(false);
     </script>
 </body>
 </html>

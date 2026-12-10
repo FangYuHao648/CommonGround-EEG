@@ -1,0 +1,302 @@
+body.eeg {
+    --ink: #1c1915;
+    --muted: #6f6a62;
+    --line: #e4ddd3;
+    --paper: #fffdf9;
+    --wash: #f3efe8;
+    --gold: #b5812b;
+    margin: 0;
+    min-height: 100vh;
+    padding: 22px 28px 32px;
+    color: var(--ink);
+    background:
+        radial-gradient(900px 420px at 0% 0%, rgba(255, 255, 255, 0.9), transparent 55%),
+        #efeae3;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+body.eeg .shell {
+    max-width: 1120px;
+    margin: 0 auto;
+}
+
+body.eeg .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin: 0 0 18px;
+    padding: 0 2px 16px;
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+    border-bottom: 1px solid rgba(28, 25, 21, 0.08);
+}
+
+body.eeg .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+body.eeg .mark {
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    background: var(--ink);
+    color: #f6f1e8;
+    flex: 0 0 auto;
+}
+
+body.eeg .mark svg {
+    width: 20px;
+    height: 20px;
+}
+
+body.eeg .header h1 {
+    margin: 0 0 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+}
+
+body.eeg .session-info {
+    margin-top: 2px;
+}
+
+body.eeg .session-info span {
+    display: inline-block;
+    padding: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+body.eeg [hidden] {
+    display: none !important;
+}
+
+body.eeg .header-tools {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-left: auto;
+}
+
+body.eeg .factor-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+body.eeg .factor-group > span {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+body.eeg .segment {
+    display: flex;
+    padding: 3px;
+    gap: 2px;
+    background: rgba(28, 25, 21, 0.06);
+    border-radius: 999px;
+}
+
+body.eeg .factor-btn,
+body.eeg .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    color: #5e584f;
+    border-radius: 999px;
+    padding: 6px 11px;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+body.eeg .factor-btn svg,
+body.eeg .icon-btn svg,
+body.eeg .card-title svg {
+    width: 15px;
+    height: 15px;
+    flex: 0 0 auto;
+}
+
+body.eeg .factor-btn svg *,
+body.eeg .icon-btn svg *,
+body.eeg .card-title svg * {
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+body.eeg .factor-btn.selected {
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(28, 25, 21, 0.12);
+}
+
+body.eeg .factor-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+body.eeg .icon-btn {
+    background: rgba(28, 25, 21, 0.06);
+}
+
+body.eeg .icon-btn:hover:not(:disabled),
+body.eeg .factor-btn:hover:not(:disabled):not(.selected) {
+    color: var(--ink);
+}
+
+body.eeg #undoBtn:disabled {
+    opacity: 0.38;
+    cursor: default;
+}
+
+body.eeg #undoBtn.ready {
+    background: var(--ink);
+    color: #f6f1e8;
+}
+
+body.eeg .main-container {
+    max-height: none;
+    display: block !important;
+}
+
+body.eeg .stage {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: stretch;
+    width: 100%;
+    flex-wrap: nowrap;
+}
+
+body.eeg .is-off {
+    display: none !important;
+}
+
+body.eeg .stage:has(#boardPanel.is-off) {
+    grid-template-columns: minmax(280px, 560px);
+    justify-content: center;
+}
+
+body.eeg .canvas-container {
+    background: var(--paper);
+    border: 1px solid rgba(28, 25, 21, 0.08);
+    border-radius: 22px;
+    box-shadow: 0 16px 40px rgba(70, 52, 28, 0.06);
+    padding: 18px 18px 16px;
+}
+
+body.eeg .card-title {
+    display: flex;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+body.eeg .card-title h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+body.eeg .card-title svg {
+    color: #9a9186;
+}
+
+body.eeg .board-well {
+    background: #f7f4ef;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 10px;
+}
+
+body.eeg canvas.board,
+body.eeg canvas.staging {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 8px;
+}
+
+body.eeg .card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 14px;
+}
+
+body.eeg .help-text {
+    margin: 0;
+    color: var(--muted);
+    font-style: normal;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+body.eeg .control-btn {
+    flex: 0 0 auto;
+    min-width: 112px;
+    margin: 0;
+    padding: 11px 18px;
+    border-radius: 12px;
+    background: var(--ink);
+    color: #f6f1e8;
+    font-size: 14px;
+    letter-spacing: 0.01em;
+}
+
+body.eeg .control-btn:hover {
+    background: #312c26;
+    transform: none;
+    box-shadow: none;
+}
+
+body.eeg .control-btn:disabled {
+    background: #d9d3ca;
+    color: #8d877e;
+    cursor: default;
+}
+
+@media (max-width: 860px) {
+    body.eeg {
+        padding: 16px;
+    }
+
+    body.eeg .header,
+    body.eeg .stage,
+    body.eeg .card-foot {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    body.eeg .stage {
+        grid-template-columns: 1fr;
+    }
+
+    body.eeg .header-tools {
+        margin-left: 0;
+        flex-wrap: wrap;
+    }
+}

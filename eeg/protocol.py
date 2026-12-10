@@ -7,6 +7,7 @@ first-submission columns unchanged.
 """
 import csv
 import json
+import random
 import threading
 import time
 from copy import deepcopy
@@ -47,6 +48,7 @@ STEP_FIELDS = [
 WORKER_FORBIDDEN = {
     'target_area', 'highlight', 'puzzle_id', 'condition_view', 'condition_confusion',
     'similar_pieces', 'tiles', 'positions', 'steps', 'target_piece', 'shared_view',
+    'factor_view', 'factor_confusion', 'factors_locked',
 }
 
 
@@ -74,7 +76,7 @@ def load_materials(puzzles_path=None, schedule_path=None, order=None):
         if puzzle_id not in by_id:
             raise ValueError(f'Unknown puzzle id: {puzzle_id}')
         puzzles.append(deepcopy(by_id[puzzle_id]))
-    _validate(puzzles)
+    _validate([deepcopy(puzzle) for puzzle in by_id.values()])
     return document, schedule, puzzles
 
 
@@ -126,6 +128,44 @@ def _empty_board():
     return [[None for _ in range(GRID_SIZE)] for _ in range(GRID_SIZE)]
 
 
+def _layout_cells(rng):
+    """Move, rotate, and flip the same four-cell cluster onto the board."""
+    cells = [(0, 0), (1, 0), (0, 1), (0, 2)]
+    if rng.randrange(2):
+        cells = [(-col, row) for col, row in cells]
+    for _ in range(rng.randrange(4)):
+        cells = [(-row, col) for col, row in cells]
+    min_col = min(col for col, _row in cells)
+    min_row = min(row for _col, row in cells)
+    cells = [(col - min_col, row - min_row) for col, row in cells]
+    max_col = max(col for col, _row in cells)
+    max_row = max(row for _col, row in cells)
+    shift_col = rng.randint(0, GRID_SIZE - 1 - max_col)
+    shift_row = rng.randint(0, GRID_SIZE - 1 - max_row)
+    return [(col + shift_col, row + shift_row) for col, row in cells]
+
+
+def _shuffle_puzzle(puzzle, rng):
+    """New positions and step order. High-confusion twins may swap target and lure."""
+    puzzle = deepcopy(puzzle)
+    steps = list(puzzle['steps'])
+    rng.shuffle(steps)
+    shuffled = []
+    for step, (col, row) in zip(steps, _layout_cells(rng)):
+        piece = step['piece']
+        similar = list(step.get('similar_pieces') or [])
+        if len(similar) == 1 and rng.randrange(2):
+            piece, similar = similar[0], [piece]
+        updated = dict(step)
+        updated['piece'] = piece
+        updated['col'] = col
+        updated['row'] = row
+        updated['similar_pieces'] = similar
+        shuffled.append(updated)
+    puzzle['steps'] = shuffled
+    return puzzle
+
+
 class EEGProtocol:
     def __init__(self, pair_id, run_id, room_id, lsl_mode='simulate',
                  puzzles_path=None, schedule_path=None, log_dir=None, order=None):
@@ -136,6 +176,7 @@ class EEGProtocol:
         self.document = document
         self.schedule = schedule
         self.puzzles = puzzles
+        self.catalog = {puzzle['puzzle_id']: puzzle for puzzle in document['puzzles']}
         self.puzzle_version = document['puzzle_version']
         self.order = [puzzle['puzzle_id'] for puzzle in puzzles]
         self.log_dir = Path(log_dir or (HERE.parent / 'logs' / 'eeg' / self.run_id))
@@ -161,8 +202,8 @@ class EEGProtocol:
         self._write_steps()
         self._write_manifest()
 
-    def start_trial(self, role):
-        return self._run(self._start_trial, role)
+    def start_trial(self, role, puzzle_id=None, shuffle=False):
+        return self._run(self._start_trial, role, puzzle_id, bool(shuffle))
 
     def preselect(self, piece_idx, role, step_index=None, client_op_id=None,
                   client_time_ms=None, client_perf_ms=None):
@@ -251,16 +292,30 @@ class EEGProtocol:
             return self._fail('步骤已过期')
         return None
 
-    def _start_trial(self, role, received=None):
+    def _start_trial(self, role, puzzle_id=None, shuffle=False, received=None):
         denied = self._require_helper(role)
         if denied:
             return denied
         if self.phase == 'active':
             return self._fail('本题尚未结束')
-        if self.phase == 'done' or self.cursor >= len(self.puzzles):
-            return self._fail('题目已全部完成')
-        puzzle = self.puzzles[self.cursor]
-        self.cursor += 1
+        chosen = bool(puzzle_id)
+        if chosen:
+            puzzle = self.catalog.get(str(puzzle_id))
+            if puzzle is None:
+                return self._fail('没有这个条件')
+            puzzle = deepcopy(puzzle)
+            trial_index = len(self.trials) + 1
+        else:
+            if self.phase == 'done' or self.cursor >= len(self.puzzles):
+                return self._fail('题目已全部完成')
+            puzzle = self.puzzles[self.cursor]
+            self.cursor += 1
+            trial_index = self.cursor
+        piece_order = list(range(NUM_PIECES))
+        if shuffle:
+            rng = random.Random()
+            puzzle = _shuffle_puzzle(puzzle, rng)
+            rng.shuffle(piece_order)
         steps = []
         for index, source in enumerate(puzzle['steps'], start=1):
             steps.append({
@@ -278,11 +333,13 @@ class EEGProtocol:
                 'missing_submit': None,
             })
         self.trial = {
-            'trial_index': self.cursor,
+            'trial_index': trial_index,
             'puzzle': puzzle,
             'steps': steps,
             'active_step': 0,
             'open': True,
+            'chosen': chosen,
+            'piece_order': piece_order,
         }
         self.trials.append(self.trial)
         self.phase = 'active'
@@ -348,11 +405,9 @@ class EEGProtocol:
             return self._fail('坐标越界')
         col, row = cell
         if piece in self.by_piece:
-            result = self._move_placement(
-                self.by_piece[piece], col, row, client_op_id,
-                client_time_ms, client_perf_ms, received)
-            return result
-        self._clear_destination(col, row, client_op_id, client_time_ms, client_perf_ms, received)
+            return self._fail('这块已经放过了')
+        if self.by_cell.get((col, row)):
+            return self._fail('这个格子已经有图块')
         placement = self._new_placement(piece, col, row)
         self.board[row][col] = piece
         step = self._current_step()
@@ -364,8 +419,10 @@ class EEGProtocol:
             'submit', 'worker', received=received, piece=piece, col=col, row=row,
             placement_id=placement['placement_id'], client_time_ms=client_time_ms,
             client_perf_ms=client_perf_ms, client_op_id=client_op_id)
+        if self._placement_matches_step(step, piece, col, row):
+            self._continue_after_answer(received)
         self._persist()
-        return self._remember(client_op_id, self._ok('已提交'))
+        return self._remember(client_op_id, self._ok('已放下'))
 
     def _move(self, role, from_col, from_row, to_col, to_row, step_index, client_op_id,
               client_time_ms, client_perf_ms, received=None):
@@ -378,16 +435,7 @@ class EEGProtocol:
         stale = self._check_step(step_index)
         if stale:
             return stale
-        source = self._cell(from_col, from_row)
-        dest = self._cell(to_col, to_row)
-        if source is None or dest is None:
-            return self._fail('坐标越界')
-        placement_id = self.by_cell.get(source)
-        if placement_id is None:
-            return self._fail('该格没有已提交的图块')
-        return self._move_placement(
-            placement_id, dest[0], dest[1], client_op_id,
-            client_time_ms, client_perf_ms, received)
+        return self._fail('放下以后不能再移动')
 
     def _move_placement(self, placement_id, col, row, client_op_id,
                         client_time_ms, client_perf_ms, received):
@@ -432,6 +480,9 @@ class EEGProtocol:
         if placement_id is None:
             return self._fail('该格没有已提交的图块')
         placement = self.placements[placement_id]
+        step = self._current_step()
+        if placement['trial_index'] != self.trial['trial_index'] or placement['origin_step'] != step['step_index']:
+            return self._fail('已经进入下一步的图块不能拿回')
         self._unlink(placement)
         self._event(
             'correction_remove', 'worker', received=received, piece=placement['piece'],
@@ -440,7 +491,7 @@ class EEGProtocol:
             client_time_ms=client_time_ms, client_perf_ms=client_perf_ms, client_op_id=client_op_id)
         self._count_correction(placement)
         self._persist()
-        return self._remember(client_op_id, self._ok('已移除'))
+        return self._remember(client_op_id, self._ok('已拿回'))
 
     def _advance(self, role, step_index=None, client_op_id=None, client_time_ms=None,
                  client_perf_ms=None, received=None):
@@ -453,22 +504,11 @@ class EEGProtocol:
         stale = self._check_step(step_index)
         if stale:
             return stale
-        step = self._current_step()
-        self._close_step(step, received, client_time_ms, client_perf_ms, client_op_id)
-        last = self.trial['active_step'] >= len(self.trial['steps']) - 1
-        if not last:
-            self.trial['active_step'] += 1
-            opened = self._current_step()
-            self._event(
-                'target_presented', 'system', received=received,
-                piece=opened['target_piece'], col=opened['target_col'], row=opened['target_row'])
-            self._persist()
-            return self._remember(client_op_id, self._ok('已进入下一步'))
-        self.trial['open'] = False
-        self._event('trial_end', 'system', received=received)
-        self.phase = 'done' if self.cursor >= len(self.puzzles) else 'between'
+        self._continue_after_answer(
+            received, client_time_ms, client_perf_ms, client_op_id, role='helper')
         self._persist()
-        return self._remember(client_op_id, self._ok('本题已结束'))
+        ended = self.phase != 'active'
+        return self._remember(client_op_id, self._ok('本题已结束' if ended else '已进入下一步'))
 
     def _target_rendered(self, role, step_index, client_op_id, client_time_ms,
                          client_perf_ms, received=None):
@@ -490,7 +530,8 @@ class EEGProtocol:
         self._persist()
         return self._remember(client_op_id, self._ok('已记录绘制'))
 
-    def _close_step(self, step, received, client_time_ms=None, client_perf_ms=None, client_op_id=None):
+    def _close_step(self, step, received, client_time_ms=None, client_perf_ms=None,
+                    client_op_id=None, role='helper'):
         if step['closed']:
             return
         step['closed'] = True
@@ -498,8 +539,26 @@ class EEGProtocol:
         step['missing_submit'] = step['first_submit'] is None
         step['current_preselect'] = None
         self._event(
-            'step_end', 'helper', received=received,
+            'step_end', role, received=received,
             client_time_ms=client_time_ms, client_perf_ms=client_perf_ms, client_op_id=client_op_id)
+
+    def _continue_after_answer(self, received, client_time_ms=None, client_perf_ms=None,
+                               client_op_id=None, role='system'):
+        step = self._current_step()
+        self._close_step(
+            step, received, client_time_ms, client_perf_ms, client_op_id, role=role)
+        last = self.trial['active_step'] >= len(self.trial['steps']) - 1
+        if not last:
+            self.trial['active_step'] += 1
+            opened = self._current_step()
+            self._event(
+                'target_presented', 'system', received=received,
+                piece=opened['target_piece'], col=opened['target_col'], row=opened['target_row'])
+            return
+        self.trial['open'] = False
+        self._event('trial_end', 'system', received=received)
+        finished_schedule = not self.trial.get('chosen') and self.cursor >= len(self.puzzles)
+        self.phase = 'done' if finished_schedule else 'between'
 
     def _clear_destination(self, col, row, client_op_id, client_time_ms, client_perf_ms,
                            received, keep=None):
@@ -543,6 +602,13 @@ class EEGProtocol:
         self.by_piece[piece] = placement_id
         self.by_cell[(col, row)] = placement_id
         return placement
+
+    def _placement_matches_step(self, step, piece, col, row):
+        return (
+            piece == step['target_piece']
+            and col == step['target_col']
+            and row == step['target_row']
+        )
 
     def _cell(self, col, row):
         col = _as_int(col)
@@ -714,10 +780,7 @@ class EEGProtocol:
         if self.phase == 'ready':
             return 'start'
         if self.phase == 'active':
-            step = self._current_step()
-            if step and step['step_index'] == len(self.trial['steps']):
-                return 'end_trial'
-            return 'next'
+            return 'wait'
         if self.phase == 'between':
             return 'start_next'
         return 'done'
@@ -726,6 +789,8 @@ class EEGProtocol:
         active = self.phase == 'active'
         step = self._current_step() if active else None
         trial_index = self.trial['trial_index'] if self.trial else None
+        chosen = bool(self.trial and self.trial.get('chosen') and self.phase != 'ready')
+        trial_total = None if chosen else len(self.puzzles)
         shared = bool(self.trial and self.trial['puzzle']['condition_view'] == 'shared')
         if role == 'worker':
             state = {
@@ -735,10 +800,11 @@ class EEGProtocol:
                 'room_id': self.room_id,
                 'trial_active': active,
                 'trial_index': trial_index,
-                'trial_total': len(self.puzzles),
+                'trial_total': trial_total,
                 'step_index': None if step is None else step['step_index'],
                 'step_total': None if self.trial is None else len(self.trial['steps']),
                 'work_area': deepcopy(self.board),
+                'piece_order': list(self.trial['piece_order']) if self.trial and self.phase != 'ready' else list(range(NUM_PIECES)),
                 'current_preselect': None if step is None else step['current_preselect'],
                 'status_text': self._worker_status(active, trial_index, step),
             }
@@ -747,6 +813,7 @@ class EEGProtocol:
                 raise RuntimeError(f'worker snapshot leaked {sorted(leaked)}')
             return state
         show_board = shared and self.trial is not None and self.phase != 'ready'
+        puzzle = self.trial['puzzle'] if self.trial is not None and self.phase != 'ready' else None
         return {
             'role': 'helper',
             'pair_id': self.pair_id,
@@ -754,7 +821,7 @@ class EEGProtocol:
             'room_id': self.room_id,
             'trial_active': active,
             'trial_index': trial_index if self.phase != 'ready' else None,
-            'trial_total': len(self.puzzles),
+            'trial_total': None if self.phase == 'ready' else trial_total,
             'step_index': None if step is None else step['step_index'],
             'step_total': None if self.trial is None or self.phase == 'ready' else len(self.trial['steps']),
             'shared_view': shared if self.trial is not None and self.phase != 'ready' else None,
@@ -767,12 +834,16 @@ class EEGProtocol:
             },
             'work_area': deepcopy(self.board) if show_board else None,
             'button': self._button(),
+            'factor_view': None if puzzle is None else puzzle['condition_view'],
+            'factor_confusion': None if puzzle is None else puzzle['condition_confusion'],
+            'factors_locked': self.phase == 'active',
             'status_text': self._helper_status(step),
         }
 
     def _worker_status(self, active, trial_index, step):
         if active and step is not None:
-            return f"第 {trial_index}/{len(self.puzzles)} 题，第 {step['step_index']}/{len(self.trial['steps'])} 步。点击候选只在这台电脑上预选。"
+            label = f"第 {trial_index} 题" if self.trial.get('chosen') else f"第 {trial_index}/{len(self.puzzles)} 题"
+            return f"{label}，第 {step['step_index']}/{len(self.trial['steps'])} 步。先点候选，再点空格。放错了点撤销。"
         if self.phase == 'between':
             return '本题已结束，等待指导者开始下一题。'
         if self.phase == 'done':
@@ -781,8 +852,7 @@ class EEGProtocol:
 
     def _helper_status(self, step):
         if self.phase == 'active' and step is not None:
-            noun = '下一块' if step['step_index'] < len(self.trial['steps']) else '结束本题'
-            return f"请口头描述金色高亮的图块。点“{noun}”不表示对错。"
+            return '请口头描述金色高亮的图块。执行者放成和金色框一致后，才会进入下一块。'
         if self.phase == 'between':
             return '本题已结束。'
         if self.phase == 'done':

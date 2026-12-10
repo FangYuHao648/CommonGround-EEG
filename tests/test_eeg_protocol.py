@@ -22,6 +22,7 @@ from web_app import app, socketio
 FORBIDDEN_WORKER_KEYS = {
     'target_area', 'highlight', 'puzzle_id', 'condition_view', 'condition_confusion',
     'similar_pieces', 'tiles', 'positions', 'steps', 'target_piece', 'shared_view',
+    'factor_view', 'factor_confusion', 'factors_locked',
 }
 
 
@@ -143,7 +144,8 @@ class EEGSocketTest(unittest.TestCase):
         self.assertTrue(shown)
         self.assertEqual(shown[-1]['work_area'][1][3], 6)
         self.assertNotIn('current_preselect', shown[-1])
-        self.emit(self.helper, 'advance_step', {'step_index': 1, 'client_op_id': 'adv-1'})
+        self.assertEqual(shown[-1]['step_index'], 2)
+        self.assertEqual(shown[-1]['button'], 'wait')
 
         events = read_csv(self.protocol.events_path)
         kinds = [row['event_type'] for row in events]
@@ -179,6 +181,34 @@ class EEGSocketTest(unittest.TestCase):
         self.assertEqual(steps[1]['first_preselect_piece'], '')
         self.assertEqual(steps[1]['missing_preselect'], '')
 
+    def test_wrong_placement_stays_until_it_matches(self):
+        self.begin(['shared_high'], run_id='stay')
+        self.emit(self.helper, 'start_trial')
+        self.take(self.helper)
+        self.take(self.worker)
+        self.emit(self.worker, 'preselect_piece', {'piece_idx': 6, 'step_index': 1, 'client_op_id': 'pre'})
+        self.emit(self.worker, 'place_piece', {
+            'piece_idx': 6, 'x': 4, 'y': 1, 'step_index': 1, 'client_op_id': 'wrong-cell',
+        })
+        stayed = packet_states(self.take(self.helper))[-1]
+        self.assertEqual(stayed['step_index'], 1)
+        self.assertEqual(stayed['button'], 'wait')
+        self.assertEqual(stayed['work_area'][1][4], 6)
+        self.emit(self.worker, 'remove_piece', {'x': 4, 'y': 1, 'step_index': 1, 'client_op_id': 'undo'})
+        removed = packet_states(self.take(self.helper))[-1]
+        self.assertEqual(removed['step_index'], 1)
+        self.assertIsNone(removed['work_area'][1][4])
+        self.emit(self.worker, 'place_piece', {
+            'piece_idx': 6, 'x': 3, 'y': 1, 'step_index': 1, 'client_op_id': 'right-cell',
+        })
+        moved_on = packet_states(self.take(self.helper))[-1]
+        self.assertEqual(moved_on['step_index'], 2)
+        self.assertEqual(moved_on['work_area'][1][3], 6)
+        steps = read_csv(self.protocol.steps_path)
+        self.assertEqual(steps[0]['first_submit_col'], '4')
+        self.assertEqual(steps[0]['submit_position_correct'], 'false')
+        self.assertEqual(steps[0]['missing_submit'], 'false')
+
     def test_piece_and_position_are_separate(self):
         self.begin(['shared_high'], run_id='piece-pos')
         self.emit(self.helper, 'start_trial')
@@ -196,7 +226,6 @@ class EEGSocketTest(unittest.TestCase):
                 self.assertNotIn('正确', packet['args'][0]['message'])
             if packet['name'] == 'eeg_state':
                 self.assertNotIn('正确位置', packet['args'][0].get('status_text', ''))
-        self.emit(self.helper, 'advance_step', {'step_index': 1})
         steps = read_csv(self.protocol.steps_path)
         self.assertEqual(steps[0]['submit_piece_correct'], 'true')
         self.assertEqual(steps[0]['submit_position_correct'], 'false')
@@ -226,7 +255,7 @@ class EEGSocketTest(unittest.TestCase):
         restored_helper = packet_states(self.take(self.helper))[-1]
         restored_worker = packet_states(self.take(self.worker))[-1]
         self.assertEqual(restored_helper['work_area'][1][3], 6)
-        self.assertEqual(restored_worker['step_index'], 1)
+        self.assertEqual(restored_worker['step_index'], 2)
         self.assertTrue(FORBIDDEN_WORKER_KEYS.isdisjoint(restored_worker))
         for _ in range(4):
             step = self.protocol.snapshot('helper')['step_index']
@@ -256,32 +285,25 @@ class EEGSocketTest(unittest.TestCase):
         self.emit(self.worker, 'place_piece', {
             'piece_idx': 15, 'x': 3, 'y': 1, 'step_index': 1, 'client_op_id': 'sub1',
         })
-        self.emit(self.helper, 'advance_step', {'step_index': 1})
         self.take(self.worker)
+        before = len(read_csv(self.protocol.events_path))
         self.emit(self.worker, 'move_piece', {
             'from_x': 3, 'from_y': 1, 'to_x': 0, 'to_y': 0, 'step_index': 2, 'client_op_id': 'mv',
         })
-        self.emit(self.helper, 'advance_step', {'step_index': 2})
+        self.emit(self.worker, 'remove_piece', {'x': 3, 'y': 1, 'step_index': 2, 'client_op_id': 'rm'})
         events = read_csv(self.protocol.events_path)
-        moves = [row for row in events if row['event_type'] == 'correction_move']
-        self.assertEqual(len(moves), 1)
-        self.assertEqual(moves[0]['step_index'], '2')
-        self.assertEqual(moves[0]['affected_step_index'], '1')
-        self.assertEqual(moves[0]['affected_placement_id'], 'p000001')
+        self.assertEqual(len(events), before)
+        self.assertFalse(any(row['event_type'].startswith('correction_') for row in events))
         self.assertFalse(any(row['event_type'] == 'first_preselect' and row['step_index'] == '2' for row in events))
         steps = read_csv(self.protocol.steps_path)
         self.assertEqual(steps[0]['first_preselect_piece'], '15')
         self.assertEqual(steps[0]['first_submit_col'], '3')
         self.assertEqual(steps[0]['first_submit_row'], '1')
-        self.assertEqual(steps[0]['final_col'], '0')
-        self.assertEqual(steps[0]['final_row'], '0')
-        self.assertEqual(steps[0]['correction_count'], '1')
+        self.assertEqual(steps[0]['final_col'], '3')
+        self.assertEqual(steps[0]['final_row'], '1')
+        self.assertEqual(steps[0]['correction_count'], '0')
         self.assertEqual(steps[1]['first_preselect_piece'], '')
-        self.assertEqual(steps[1]['first_submit_piece'], '')
-        self.assertEqual(steps[1]['missing_preselect'], 'true')
-        self.assertEqual(steps[1]['missing_submit'], 'true')
-        self.assertEqual(steps[1]['first_preselect_matches_target'], '')
-        self.assertEqual(steps[1]['submit_piece_correct'], '')
+        self.assertEqual(steps[1]['missing_preselect'], '')
 
     def test_duplicate_submit_and_rejoin_keeps_first_preselect(self):
         self.begin(['shared_high'], run_id='dup')
@@ -364,9 +386,6 @@ class EEGSocketTest(unittest.TestCase):
                     self.assertIsNotNone(helper_state['work_area'])
                 else:
                     self.assertIsNone(helper_state['work_area'])
-                self.emit(self.helper, 'advance_step', {'step_index': index})
-                self.take(self.helper)
-                self.take(self.worker)
         self.assertEqual(self.protocol.phase, 'done')
         events = read_csv(self.protocol.events_path)
         steps = read_csv(self.protocol.steps_path)
@@ -387,6 +406,30 @@ class EEGSocketTest(unittest.TestCase):
         self.assertEqual(manifest['lsl']['status'], 'simulated')
         self.assertIn('spiral_lines_ccw', json.dumps(manifest['similarity_notes']))
 
+    def test_helper_buttons_choose_the_condition(self):
+        self.begin(['shared_low'])
+        self.emit(self.helper, 'start_trial', {'puzzle_id': 'not-a-condition'})
+        self.assertFalse(packet_states(self.take(self.helper)))
+        self.emit(self.helper, 'start_trial', {'puzzle_id': 'noshared_high'})
+        self.assert_worker_hidden(self.take(self.worker))
+        helper = packet_states(self.take(self.helper))[-1]
+        self.assertEqual(helper['factor_view'], 'noshared')
+        self.assertEqual(helper['factor_confusion'], 'high')
+        self.assertTrue(helper['factors_locked'])
+        self.assertIsNone(helper['work_area'])
+        self.assertEqual(helper['highlight']['piece'], 6)
+        for _ in range(4):
+            self.emit(self.helper, 'advance_step')
+            self.take(self.helper)
+            self.take(self.worker)
+        self.emit(self.helper, 'start_trial', {'puzzle_id': 'shared_low'})
+        helper = packet_states(self.take(self.helper))[-1]
+        self.assertEqual(helper['factor_view'], 'shared')
+        self.assertEqual(helper['factor_confusion'], 'low')
+        self.assertEqual(helper['highlight']['piece'], 15)
+        self.assertEqual(helper['trial_index'], 2)
+        self.assertIsNotNone(helper['work_area'])
+
     def test_pages_do_not_embed_the_target(self):
         self.begin(['shared_high'], run_id='pages')
         worker = app.test_client().get('/worker?session=eeg-room')
@@ -397,10 +440,45 @@ class EEGSocketTest(unittest.TestCase):
         helper_html = helper.get_data(as_text=True)
         self.assertIn('执行者 B', worker_html)
         self.assertIn('指导者 A', helper_html)
+        self.assertIn('实验因素', helper_html)
+        self.assertIn('低混淆', helper_html)
+        self.assertNotIn('实验因素', worker_html)
         self.assertNotIn('target_area', worker_html)
         self.assertNotIn('similar_pieces', worker_html)
         self.assertNotIn('similar_pieces', helper_html)
         self.assertNotIn('shared_high', worker_html)
+
+
+    def test_live_starts_shuffle_layout_without_telling_worker(self):
+        import random
+        from eeg.protocol import _shuffle_puzzle
+
+        self.begin(['shared_high'])
+        puzzle = self.protocol.catalog['shared_high']
+        layouts = set()
+        for seed in range(40):
+            shuffled = _shuffle_puzzle(puzzle, random.Random(seed))
+            layout = tuple((step['piece'], step['col'], step['row']) for step in shuffled['steps'])
+            layouts.add(layout)
+            self.assertEqual(len({(step['col'], step['row']) for step in shuffled['steps']}), 4)
+            for step in shuffled['steps']:
+                self.assertNotIn(step['piece'], step['similar_pieces'])
+                self.assertTrue(0 <= step['col'] < 6 and 0 <= step['row'] < 6)
+        self.assertGreater(len(layouts), 1)
+
+        self.emit(self.helper, 'start_trial', {'puzzle_id': 'shared_high', 'shuffle': True})
+        worker_packets = self.take(self.worker)
+        self.assert_worker_hidden(worker_packets)
+        worker = packet_states(worker_packets)[-1]
+        self.assertEqual(sorted(worker['piece_order']), list(range(24)))
+        helper = packet_states(self.take(self.helper))[-1]
+        placed = [
+            (col, row, piece)
+            for row, line in enumerate(helper['target_area'])
+            for col, piece in enumerate(line)
+            if piece is not None
+        ]
+        self.assertEqual(len(placed), 4)
 
 
 class LegacyModeTest(unittest.TestCase):

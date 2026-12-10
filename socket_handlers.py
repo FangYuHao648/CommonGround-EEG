@@ -554,7 +554,9 @@ def register_handlers(socketio, app):
             if request.sid != game_session.helper_sid:
                 emit('action_result', {'success': False, 'message': '只有指导者可以开始题目'})
                 return
-            result = game_session.eeg.start_trial(role='helper')
+            puzzle_id = (data or {}).get('puzzle_id') or None
+            shuffle = bool((data or {}).get('shuffle'))
+            result = game_session.eeg.start_trial(role='helper', puzzle_id=puzzle_id, shuffle=shuffle)
             emit('action_result', {'success': result['ok'], 'message': result['message']})
             if result['ok']:
                 _emit_eeg(game_session, result)
@@ -636,7 +638,7 @@ def register_handlers(socketio, app):
             return
 
         if game_session.eeg is not None:
-            emit('action_result', {'success': False, 'message': '请使用下一块或结束本题'})
+            emit('action_result', {'success': False, 'message': '这一步要等执行者放到金色框的位置'})
             return
         
         # Gate: under require_complete, only advance once all target pieces are
