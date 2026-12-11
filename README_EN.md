@@ -2,19 +2,21 @@
 
 # CommonGround EEG
 
-This repository adds dual-person EEG behavior capture on top of Microsoft [CommonGround](https://github.com/microsoft/CommonGround). The board, the 24 tiles, and the human-human, human-AI, and AI-AI modes come from that project. `python run.py eeg` is the added experiment. The AI agents, studies, and original pages live in [upstream](upstream/) and are not loaded by the EEG server. The original README is preserved in full below.
+This repository adds dual-person EEG behavior capture on top of Microsoft [CommonGround](https://github.com/microsoft/CommonGround). The board, the 24 tiles, and the human-human, human-AI, and AI-AI modes come from that project. `python run.py eeg` is the added experiment. The AI agents, studies, and original pages live in [upstream](upstream/) and are not loaded by the EEG server.
+
+This page is English only. The Chinese guide is [简体中文](README.md). Microsoft's original README is kept unchanged [below](#original-commonground-readme).
 
 ## Dual-person EEG capture
 
 Instructor A describes the current tile aloud. Executor B chooses among 24 candidates and places it on a 6x6 board. The program records the assigned target and what B clicks. It does not record what A actually said, and it does not score the page.
 
-`powershell
+```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe run.py eeg --pair P001 --port 8080 --lsl auto
-`
+```
 
-Skip the first two commands when .venv already exists. The console prints the run id, the room id, and the links for A and B. Open them in two independent browsers. If port 5000 is busy, pass --port 8080.
+Skip the first two commands when `.venv` already exists. The console prints the run id, the room id, and the links for A and B. Open them in two independent browsers. If port 5000 is busy, pass `--port 8080`.
 
 A chooses view and confusion at the top right, then starts the trial. The gold frame is the tile and cell to describe. B clicks a candidate, then an empty cell.
 
@@ -24,18 +26,17 @@ A chooses view and confusion at the top right, then starts the trial. The gold f
 - Each new trial shuffles target positions, step order, and B's candidate layout. High confusion also swaps which member of a similar pair is the target.
 - In the shared view, A sees only the submitted board. In the non-shared view, A does not see the board.
 
-Low-confusion targets are radiating lines, waves, parallel offset, and nested curves. High-confusion neighbors are the clockwise and counterclockwise spirals, two diagonals, two crosshatches, and two concentric arcs. This is not the uncertainty field from the original AI puzzles.
+Low-confusion targets are radiating lines, waves, parallel offset, and nested curves. High-confusion neighbors are the clockwise and counterclockwise spirals, two diagonals, two crosshatches, and two concentric arcs. This is not the `uncertainty` field from the original AI puzzles.
 
-Each run writes events.csv, steps.csv, and manifest.json under logs/eeg/<run_id>/. --lsl simulate, or a successful LSL connection, also writes markers.jsonl. The origin is the top-left cell. Spoken row 2, column 4 is 
-ow=1, col=3. Details are in [docs/eeg_双机运行说明.md](docs/eeg_双机运行说明.md).
+Each run writes `events.csv`, `steps.csv`, and `manifest.json` under `logs/eeg/<run_id>/`. `--lsl simulate`, or a successful LSL connection, also writes `markers.jsonl`. The origin is the top-left cell. Spoken row 2, column 4 is `row=1, col=3`. Details are in [docs/eeg_双机运行说明.md](docs/eeg_双机运行说明.md).
 
 The original modes remain available:
 
-`powershell
+```powershell
 .\.venv\Scripts\python.exe run.py human-human --port 8080
 .\.venv\Scripts\python.exe run.py human-ai --role worker --port 8080
 .\.venv\Scripts\python.exe run.py ai-ai --limit 1
-`
+```
 
 ## Original CommonGround README
 
