@@ -190,6 +190,8 @@ class EEGSocketTest(unittest.TestCase):
         self.emit(self.worker, 'place_piece', {
             'piece_idx': 6, 'x': 4, 'y': 1, 'step_index': 1, 'client_op_id': 'wrong-cell',
         })
+        stayed_worker = packet_states(self.take(self.worker))[-1]
+        self.assertEqual(stayed_worker['current_attempt'], {'piece': 6, 'col': 4, 'row': 1})
         stayed = packet_states(self.take(self.helper))[-1]
         self.assertEqual(stayed['step_index'], 1)
         self.assertEqual(stayed['button'], 'wait')

@@ -481,7 +481,8 @@ class EEGProtocol:
             return self._fail('该格没有已提交的图块')
         placement = self.placements[placement_id]
         step = self._current_step()
-        if placement['trial_index'] != self.trial['trial_index'] or placement['origin_step'] != step['step_index']:
+        same_step = placement['trial_index'] == self.trial['trial_index'] and placement['origin_step'] == step['step_index']
+        if not same_step:
             return self._fail('已经进入下一步的图块不能拿回')
         self._unlink(placement)
         self._event(
@@ -602,6 +603,20 @@ class EEGProtocol:
         self.by_piece[piece] = placement_id
         self.by_cell[(col, row)] = placement_id
         return placement
+
+    def _current_attempt(self):
+        step = self._current_step()
+        if step is None:
+            return None
+        for placement in self.placements.values():
+            if placement['removed']:
+                continue
+            if placement['trial_index'] != self.trial['trial_index']:
+                continue
+            if placement['origin_step'] != step['step_index']:
+                continue
+            return placement
+        return None
 
     def _placement_matches_step(self, step, piece, col, row):
         return (
@@ -793,6 +808,7 @@ class EEGProtocol:
         trial_total = None if chosen else len(self.puzzles)
         shared = bool(self.trial and self.trial['puzzle']['condition_view'] == 'shared')
         if role == 'worker':
+            attempt = self._current_attempt()
             state = {
                 'role': 'worker',
                 'pair_id': self.pair_id,
@@ -806,6 +822,11 @@ class EEGProtocol:
                 'work_area': deepcopy(self.board),
                 'piece_order': list(self.trial['piece_order']) if self.trial and self.phase != 'ready' else list(range(NUM_PIECES)),
                 'current_preselect': None if step is None else step['current_preselect'],
+                'current_attempt': None if attempt is None else {
+                    'piece': attempt['piece'],
+                    'col': attempt['col'],
+                    'row': attempt['row'],
+                },
                 'status_text': self._worker_status(active, trial_index, step),
             }
             leaked = WORKER_FORBIDDEN.intersection(state)

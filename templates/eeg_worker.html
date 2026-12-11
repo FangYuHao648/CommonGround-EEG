@@ -92,9 +92,12 @@
             if (!state || !state.work_area || piece === null || piece === undefined) return false;
             return state.work_area.some((row) => Array.isArray(row) && row.includes(piece));
         }
+        function openAttempt() {
+            return state && state.current_attempt ? state.current_attempt : null;
+        }
         function updateChoices() {
             const undoBtn = document.getElementById('undoBtn');
-            const canUndo = history.length > 0;
+            const canUndo = history.length > 0 || Boolean(openAttempt());
             undoBtn.disabled = !canUndo;
             undoBtn.classList.toggle('ready', canUndo);
         }
@@ -258,6 +261,18 @@
             }));
         });
         document.getElementById('undoBtn').addEventListener('click', () => {
+            if (history.length === 0) {
+                const attempt = openAttempt();
+                if (!attempt) return;
+                undoing = true;
+                locallyPlaced.delete(attempt.piece);
+                selectedPiece = attempt.piece;
+                followServerPick = false;
+                draw();
+                updateChoices();
+                socket.emit('remove_piece', payload({x: attempt.col, y: attempt.row, client_op_id: newOp()}));
+                return;
+            }
             const last = history.pop();
             if (!last) return;
             if (last.type === 'pick') {
