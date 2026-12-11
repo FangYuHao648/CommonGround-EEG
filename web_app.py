@@ -9,12 +9,16 @@ Usage:
     
     Then navigate to http://localhost:5000
 """
+from pathlib import Path
+
 from flask import Flask
 from flask_socketio import SocketIO
 from dotenv import load_dotenv
+from jinja2 import ChoiceLoader, FileSystemLoader
 import argparse
 import os
 import secrets
+import sys
 
 
 load_dotenv()
@@ -64,10 +68,23 @@ app.register_blueprint(puzzle_routes)
 from socket_handlers import register_handlers
 register_handlers(socketio, app)
 
-# Live observer for the AI-AI visual-information studies
-from observer import observer_routes, register_observer_handlers
-app.register_blueprint(observer_routes)
-register_observer_handlers(socketio, app)
+_UPSTREAM = Path(__file__).resolve().parent / 'upstream'
+_upstream_templates = _UPSTREAM / 'templates'
+if _upstream_templates.is_dir():
+    app.jinja_loader = ChoiceLoader([
+        app.jinja_loader,
+        FileSystemLoader(str(_upstream_templates)),
+    ])
+
+
+def _register_observer():
+    """Load the original AI study observer from upstream. EEG startup does not call this."""
+    upstream = str(_UPSTREAM)
+    if upstream not in sys.path:
+        sys.path.insert(0, upstream)
+    from observer import observer_routes, register_observer_handlers
+    app.register_blueprint(observer_routes)
+    register_observer_handlers(socketio, app)
 
 
 @app.get('/healthz')
@@ -131,6 +148,7 @@ def run_server(mode=None, shared_view=True, run_study=False, host=None, port=Non
         print("[study] Login required")
     print(f"[serve] http://localhost:{port}  (worker: /worker, helper: /helper)")
     if observer:
+        _register_observer()
         print(f"[observer] http://localhost:{port}/observer  (AI-AI study runs spend model API budget)")
 
     socketio.run(app, host=host, port=port, debug=debug, allow_unsafe_werkzeug=True)

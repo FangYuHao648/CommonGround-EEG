@@ -1,6 +1,8 @@
+[English](README_EN.md) | **简体中文**
+
 # CommonGround EEG
 
-这个仓库在微软 [CommonGround](https://github.com/microsoft/CommonGround) 上增加了双人脑电行为采集。棋盘、24 块图案和原来的人–人、人–AI、AI–AI 模式都来自该项目；`python run.py eeg` 是在此基础上新加的实验流程。下面先写怎么跑 EEG，微软原文从「Original CommonGround README」一节起完整保留。
+这个仓库在微软 [CommonGround](https://github.com/microsoft/CommonGround) 上增加了双人脑电行为采集。棋盘、24 块图案和原来的人–人、人–AI、AI–AI 模式都来自该项目；`python run.py eeg` 是在此基础上新加的实验流程。AI、研究和原来的页面收在 [upstream](upstream/) 里，EEG 启动时不加载它们。页面顶部可以切换语言。微软原文完整保留在本页后半部分，英文说明在 [English](README_EN.md)。
 
 ## 双人 EEG 采集
 
@@ -600,4 +602,3 @@ If you use the benchmark in your research, please cite:
 ## License
 
 CommonGround is available under the [MIT License](LICENSE).
-

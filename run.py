@@ -27,6 +27,14 @@ Examples:
 import argparse
 import sys
 import uuid
+from pathlib import Path
+
+
+def _use_upstream():
+    """The original AI, study, and observer code lives in upstream/."""
+    upstream = str(Path(__file__).resolve().parent / 'upstream')
+    if upstream not in sys.path:
+        sys.path.insert(0, upstream)
 
 PIECE_SETS = ('solid', 'patterned', 'figure')
 
@@ -124,6 +132,8 @@ def main():
             },
         )
         return
+
+    _use_upstream()
 
     if args.mode == 'ai-ai':
         study_only = {'--complexity': args.complexity, '--fov-control': args.fov_control,
